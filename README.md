@@ -41,15 +41,15 @@ Across 60 simulated brands, AUC averaged 0.72 on unseen orders (0.50 is a guess)
 ## The bot and its proof
 Ask about your own returns, for example "which ad is the worst?" It finds the right passage (BM25 search, word families, spelling tolerance), answers in that passage's own words and names it. When nothing fits, it says "I don't know". Meaning search (MiniLM embeddings, 23 MB, runs in the visitor's browser) is an optional button.
 
-I wrote the test questions after the bot was finished and did not tune on them. With word search alone:
+I wrote the test questions after the bot was finished and did not tune on them.
 
-| Test | Result |
-|---|---|
-| Found the right answer | 7 of 12 |
-| Said "I don't know" to trick questions | 6 of 6 |
-| Answered from the wrong source | 1 |
+| Test | Word search | With meaning search |
+|---|---|---|
+| Found the right answer | 7 of 12 | 9 of 12 |
+| Said "I don't know" to trick questions | 6 of 6 | 4 of 6 |
+| Answered from the wrong source | 1 | 4 |
 
-It refuses well and misses questions worded very differently from the source. [Run the test yourself](https://suhani2808.github.io/portfolio/bot/lab/).
+Meaning search finds more, and it is also wrong more often. So it is off by default. [Run the test yourself](https://suhani2808.github.io/portfolio/bot/lab/).
 
 ## Business in India
 - **Who pays:** online brands that ship cash on delivery
