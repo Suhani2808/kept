@@ -64,4 +64,4 @@ Synthetic data is tidy: planted failures cut revenue by 65%, and the simulation 
 - Metric to prove first: hours saved per client report
 - Next: run on one consenting client's export, then connect the ad platforms
 
-Built by Suhani Malhotra with AI coding assistance.
+Built by Suhani Malhotra.
