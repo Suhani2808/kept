@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SquaredUp Growth</title>
+<style>:root{--bg:#fff;--ink:#14201b;--top:#ff6b4a;--topink:#1c0f0a;--act:#0f5f5c;--actink:#fff;--line:#d5dedb;--soft:#51625c}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--f,system-ui,sans-serif)}
+header{background:var(--top);color:var(--topink);padding:28px max(16px,calc(50vw - 520px)) 32px}h1{margin:0;font-size:34px;line-height:1.1}header p{margin:8px 0 0;max-width:60ch}
+main{max-width:1072px;margin:auto;padding:24px 16px 60px;display:grid;gap:32px}h2{font-size:21px;margin:0 0 12px}
+label{display:block;font-weight:600;margin:0 0 6px}input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#111}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 18px;border:0;border-radius:8px;background:var(--act);color:var(--actink);cursor:pointer}:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;align-items:end;margin-bottom:14px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:32px}
+ul{list-style:none;margin:0;padding:0}li{padding:12px 0;border-top:1px solid var(--line)}small{color:var(--soft);display:block}.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--act)}
+</style></head><body><header><h1>SquaredUp Growth</h1><p>Find creators that fit a brief, catch campaign days that went wrong, and see where the next rupee should go. All data here is synthetic.</p></header><main><section><h2>Campaign health</h2><p id="rep"></p><div class="two"><ul id="k"></ul><div><h2>Suggested daily budget</h2><ul id="b"></ul></div></div></section>
+<section><h2>Match creators</h2><form id="f"><div class="row"><div><label for="q">Campaign brief</label><input id="q" value="sunscreen and serum launch" maxlength="500" required></div><div><label for="m">Budget in rupees</label><input id="m" type="number" min="1000" value="50000"></div></div><button>Find creators</button></form></section><section id="out" aria-live="polite"></section></main>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const api=async(u,b)=>{const r=await fetch(u,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw Error(j.error||'Something went wrong');return j};
+const guard=f=>async e=>{e&&e.preventDefault&&e.preventDefault();try{await f(e)}catch(x){$('out').innerHTML='<p role="alert">'+esc(x.message)+'</p>'}};
+const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const match=async()=>{const r=await api('/api/match',{brief:$('q').value,budget:$('m').value});$('out').innerHTML=r.picks.length?`<h2>${r.picks.length} creators for ${inr(r.spent)}</h2><ul>${r.picks.map(p=>`<li><strong>${esc(p.id)}, ${esc(p.city)}</strong> ${p.followers.toLocaleString('en-IN')} followers, ${inr(p.fee_inr)}<br>${esc(p.bio)}<small>Relevance ${p.why.relevance}, audience ${p.why.audience}, engagement ${p.why.engagement}</small></li>`).join('')}</ul>`:'<p>No creator fits this brief. Try simpler words.</p>'};
+$('f').onsubmit=guard(match);guard(async()=>{const p=await api('/api/performance'),mx=Math.max(...p.kpis.map(k=>k.roas)),mb=Math.max(...p.budget.map(b=>b.next));$('rep').textContent=p.report;
+$('k').innerHTML=p.kpis.map(k=>`<li><strong>${esc(k.channel)}: ${k.roas.toFixed(2)}x return</strong><div class="bar"><i style="width:${k.roas/mx*100}%"></i></div><small>${inr(k.cac)} per order, ${(k.cvr*100).toFixed(1)}% of clicks buy</small></li>`).join('');
+$('b').innerHTML=p.budget.map(b=>`<li><strong>${esc(b.channel)}: ${inr(b.next)}</strong><div class="bar"><i style="width:${b.next/mb*100}%"></i></div><small>Now ${inr(b.now)}</small></li>`).join('');await match()})();
+</script></body></html>
