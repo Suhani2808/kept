@@ -38,6 +38,24 @@ A logistic regression trained in the browser on payment type, order value, repea
 
 Across 60 simulated brands, AUC averaged 0.72 on unseen orders (0.50 is a guess). The riskiest 20% of orders held 39% of the returns.
 
+## The bot and its proof
+Ask about your own returns, for example "which ad is the worst?" It finds the right passage (BM25 search, word families, spelling tolerance), answers in that passage's own words and names it. When nothing fits, it says "I don't know". Meaning search (MiniLM embeddings, 23 MB, runs in the visitor's browser) is an optional button.
+
+I wrote the test questions after the bot was finished and did not tune on them. With word search alone:
+
+| Test | Result |
+|---|---|
+| Found the right answer | 7 of 12 |
+| Said "I don't know" to trick questions | 6 of 6 |
+| Answered from the wrong source | 1 |
+
+It refuses well and misses questions worded very differently from the source. [Run the test yourself](https://suhani2808.github.io/portfolio/bot/lab/).
+
+## Business in India
+- **Who pays:** online brands that ship cash on delivery
+- **Price I would test first:** ₹1,999 a month
+- **Market:** online D2C sales are forecast to grow about 37% a year to 2031. Estimates vary a lot by source ([Inc42](https://inc42.com/features/d2c-3-0-the-new-rules-of-indias-d2c-economy/))
+
 ## Product thinking
 | | |
 |---|---|
