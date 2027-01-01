@@ -1,4 +1,4 @@
-// PromiseGap engine. Pure functions, no network. Runs in the browser and in Node.
+// Kept engine. Pure functions, no network. Runs in the browser and in Node.
 
 /** The promises an ad can make, the return reasons that show it was broken, and a safer way to say it. */
 export const PROMISES = [
@@ -39,7 +39,7 @@ export function readOrders(text) {
     const s = pick(r, ['status', 'delivery status', 'shipment status', 'current status']);
     const state = BACK.test(s) ? 'back' : DONE.test(s) ? 'kept' : 'open';
     if (!ad || !s) return skipped.push(i + 2);
-    out.push({ ad, cod: /cod|cash/i.test(pick(r, ['payment', 'payment method', 'payment mode'])), state, reason: pick(r, ['reason', 'return reason', 'rto reason', 'remarks']) });
+    out.push({ id: pick(r, ['order', 'order id', 'name', 'order number']) || 'Row ' + (i + 2), value: +(pick(r, ['total', 'value', 'order value', 'amount']).replace(/[^\d.]/g, '')) || 0, repeat: /^(y|yes|true|returning|repeat)/i.test(pick(r, ['repeat', 'repeat buyer', 'customer type'])), ad, cod: /cod|cash/i.test(pick(r, ['payment', 'payment method', 'payment mode'])), state, reason: pick(r, ['reason', 'return reason', 'rto reason', 'remarks']) });
   });
   return { orders: out, skipped };
 }
@@ -115,10 +115,46 @@ export const SAMPLE_ADS = [
 /** Sample orders with known causes. `bad` maps a promise to the extra return rate it adds. */
 export function simulate(seed, bad = { fit: 0.16, speed: 0.1 }, per = 220, ads = SAMPLE_ADS) {
   const r = rng(seed), words = { speed: 'Arrived late', quality: 'Cheap material', looks: 'Looked different from photo', fit: 'Wrong size', result: 'Did not work', deal: 'Changed mind' }, any = ['Customer not home', 'Changed mind', 'Wrong size', 'Quality not good', 'Wrong address'];
+  let n = 1000;
   return ads.flatMap(a => Array.from({ length: per }, () => {
-    const has = findPromises(a.copy).filter(p => bad[p.id]), cod = r() < (/off|sale/i.test(a.copy) ? 0.8 : 0.5);
-    const base = cod ? 0.24 : 0.06, extra = has.reduce((t, p) => t + bad[p.id], 0), u = r();
+    const has = findPromises(a.copy).filter(p => bad[p.id]), cod = r() < (/off|sale/i.test(a.copy) ? 0.8 : 0.5), repeat = r() < 0.25, value = 900 + Math.round(r() * 210) * 10;
+    // Cash, a first order and a bigger bill each make a return more likely.
+    const base = (cod ? 0.28 : 0.07) * (repeat ? 0.4 : 1) * (value > 2000 ? 1.35 : 0.85), extra = has.reduce((t, p) => t + bad[p.id], 0), u = r();
     const open = r() < 0.06, back = u < base + extra, caused = back && u >= base;
-    return { ad: a.ad, cod, state: open ? 'open' : back ? 'back' : 'kept', reason: back ? (caused ? words[has[Math.floor(r() * has.length)].id] : any[Math.floor(r() * any.length)]) : '' };
+    return { id: '#' + ++n, ad: a.ad, cod, repeat, value, state: open ? 'open' : back ? 'back' : 'kept', reason: back ? (caused ? words[has[Math.floor(r() * has.length)].id] : any[Math.floor(r() * any.length)]) : '' };
   }));
+}
+
+/* ---- Return risk: logistic regression, trained in the browser on the brand's own finished orders. ---- */
+const sigmoid = z => 1 / (1 + Math.exp(-z));
+/** What is known before dispatch. The return reason is left out, because it only exists after the return. */
+export const features = (o, copy) => [o.cod ? 1 : 0, o.repeat ? 1 : 0, Math.min(3, (o.value || 0) / 1000), ...PROMISES.map(p => p.find.test(copy) ? 1 : 0)];
+/** Chance that the model scores a random returned order above a random kept one. 0.5 is a coin toss. */
+export function auc(rows) {
+  const s = [...rows].sort((a, b) => a.p - b.p); let rank = 0, pos = 0;
+  for (let i = 0; i < s.length;) { let j = i; while (j < s.length && s[j].p === s[i].p) j++; for (let k = i; k < j; k++) if (s[k].y) { rank += (i + j + 1) / 2; pos++; } i = j; }
+  const neg = s.length - pos; return pos && neg ? (rank - pos * (pos + 1) / 2) / (pos * neg) : null;
+}
+function fit(X, y, l2 = 0.002, steps = 500) {
+  const d = X[0].length, n = X.length, mean = Array(d).fill(0), sd = Array(d).fill(0), w = Array(d).fill(0); let b = 0;
+  X.forEach(x => x.forEach((v, j) => mean[j] += v / n)); X.forEach(x => x.forEach((v, j) => sd[j] += (v - mean[j]) ** 2 / n));
+  const Z = X.map(x => x.map((v, j) => sd[j] > 1e-9 ? (v - mean[j]) / Math.sqrt(sd[j]) : 0));
+  for (let s = 0; s < steps; s++) {
+    const g = Array(d).fill(0); let gb = 0;
+    for (let i = 0; i < n; i++) { let z = b; for (let j = 0; j < d; j++) z += w[j] * Z[i][j]; const e = sigmoid(z) - y[i]; gb += e / n; for (let j = 0; j < d; j++) g[j] += e * Z[i][j] / n; }
+    b -= gb; for (let j = 0; j < d; j++) w[j] -= g[j] + l2 * w[j];
+  }
+  return x => sigmoid(x.reduce((z, v, j) => z + (sd[j] > 1e-9 ? w[j] * (v - mean[j]) / Math.sqrt(sd[j]) : 0), b));
+}
+/** Trains on 70% of finished orders, tests on the other 30%, then refits on all and scores the open ones. */
+export function risk(orders, ads) {
+  const copy = new Map(ads.map(a => [a.ad.toLowerCase(), a.copy])), known = orders.filter(o => copy.has(o.ad.toLowerCase())), x = o => features(o, copy.get(o.ad.toLowerCase()));
+  const done = known.filter(o => o.state !== 'open'), back = done.filter(o => o.state === 'back').length;
+  if (done.length < 200 || back < 30 || done.length - back < 30) return { ready: false, done: done.length, back };
+  const r = rng(11), train = [], test = []; for (const o of done) (r() < 0.7 ? train : test).push(o);
+  const y = o => o.state === 'back' ? 1 : 0, m = fit(train.map(x), train.map(y));
+  const scored = test.map(o => ({ p: m(x(o)), y: y(o) })).sort((a, b) => b.p - a.p), top = scored.slice(0, Math.ceil(scored.length * 0.2)), all = scored.reduce((t, s) => t + s.y, 0);
+  const full = fit(done.map(x), done.map(y));
+  return { ready: true, tested: test.length, auc: auc(scored), caught: all ? top.reduce((t, s) => t + s.y, 0) / all : 0, said: scored.reduce((t, s) => t + s.p, 0) / scored.length, came: all / scored.length,
+    open: known.filter(o => o.state === 'open').map(o => ({ ...o, p: full(x(o)) })).sort((a, b) => b.p - a.p) };
 }
